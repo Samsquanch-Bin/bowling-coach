@@ -123,6 +123,22 @@
   #toast{position:fixed;left:50%;top:calc(var(--safe-t) + 14px);transform:translateX(-50%);background:#fff;color:#111;
     padding:12px 18px;border-radius:14px;font-weight:600;z-index:99;display:none;max-width:90vw;text-align:center;box-shadow:0 6px 24px #0008}
   .hint{color:var(--muted);font-size:15px;text-align:center;margin:8px 0}
+
+  /* learn */
+  .cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px;scrollbar-width:none}
+  .cats::-webkit-scrollbar{display:none}
+  .cats button{flex:0 0 auto;min-height:44px;padding:8px 16px;border-radius:22px;background:var(--card);color:var(--muted);font-weight:700;font-size:16px}
+  .cats button.on{background:var(--accent);color:#1a0c00}
+  .lv{background:var(--card);border-radius:16px;overflow:hidden;margin-bottom:14px}
+  .lv .frame{position:relative;aspect-ratio:16/9;background:#000}
+  .lv .frame img{width:100%;height:100%;object-fit:cover;display:block;opacity:.85}
+  .lv .frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .lv .playov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:none;padding:0;width:100%}
+  .lv .playov span{width:76px;height:76px;border-radius:50%;background:#ff7a1aee;display:flex;align-items:center;justify-content:center;font-size:32px;color:#1a0c00;padding-left:6px;box-shadow:0 4px 18px #000a}
+  .lv .info{padding:12px 14px 14px}
+  .lv .t{font-weight:700;font-size:19px}
+  .lv .w{color:var(--muted);font-size:16px;margin-top:4px}
+  .lv .ext{display:inline-block;margin-top:8px;color:var(--accent);font-size:15px;font-weight:600;text-decoration:none}
 </style>
 </head>
 <body>
@@ -212,11 +228,19 @@
   <div id="sd-body"></div>
 </section>
 
+<!-- ============ LEARN ============ -->
+<section class="view" id="view-learn">
+  <h1>📺 Learn</h1>
+  <div class="cats" id="l-cats"></div>
+  <div id="l-list"></div>
+</section>
+
 <!-- ============ TAB BAR ============ -->
 <nav id="tabbar">
   <button data-tab="shots" class="on"><span>🎥</span>Shots</button>
   <button data-tab="compare"><span>⇆</span>Compare</button>
   <button data-tab="scores"><span>📋</span>Scores</button>
+  <button data-tab="learn"><span>📺</span>Learn</button>
 </nav>
 
 <!-- ============ SHEETS ============ -->
@@ -474,14 +498,16 @@ function show(name, push = true){
   if (push && name !== current) navStack.push(current);
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   document.body.classList.toggle('hide-tabs', name === 'player');
-  const tab = {shots:'shots', compare:'compare', scores:'scores', session:'scores', player: null}[name];
+  const tab = {shots:'shots', compare:'compare', scores:'scores', session:'scores', learn:'learn', player: null}[name];
   if (tab) $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if (current === 'player' && name !== 'player') player.unload();
   if (current === 'compare' && name !== 'compare') { paneA.pause(); paneB.pause(); }
+  if (current === 'learn' && name !== 'learn') renderLearn();  // stops any playing video
   current = name; window.scrollTo(0, 0);
   if (name === 'shots') renderShots();
   if (name === 'scores') renderSessions();
   if (name === 'compare') enterCompare();
+  if (name === 'learn') renderLearn();
 }
 function goBack(){ const prev = navStack.pop() || 'shots'; show(prev, false); if (prev === 'session') renderSession(); }
 $$('.back').forEach(b => b.onclick = goBack);
@@ -663,6 +689,46 @@ $('#s-save').onclick = async () => {
   if (current === 'session') { curDate = date; renderSession(); } else renderSessions();
 };
 $('#btn-add-scores').onclick = () => openScoreSheet();
+
+/* ---------- learn (technique videos) ---------- */
+const LESSONS = [
+  {cat:'Consistency', id:'7G303Qzo8C0', t:'Get Lined Up Properly', w:'Targeting tip for hitting your mark more often'},
+  {cat:'Consistency', id:'vTuFA9PNhs4', t:'Follow Through Explained', w:'Why the follow-through is the #1 key to consistency'},
+  {cat:'Consistency', id:'SahIP_-hFjc', t:'The Perfect Pushaway', w:'A repeatable start makes a repeatable shot'},
+  {cat:'Form', id:'lzB5klSBZto', t:'Release & Follow Through', w:'From the "180 to 220" series — aimed at league bowlers'},
+  {cat:'Form', id:'VRZvUU3cMPo', t:'Footwork, Timing & Balance', w:'PBA Hall of Famer Randy Pedersen'},
+  {cat:'Form', id:'c9fKfLQFN_8', t:'Stop Drifting', w:'Footwork drills to walk a straighter line'},
+  {cat:'Drills', id:'Hl0uVqRFoT8', t:'The One-Step Drill', w:'Best single drill for the physical game'},
+  {cat:'Drills', id:'QZ23LKBLemw', t:'USBC 1-Step Drill', w:'Team USA coach Bryan O\'Keefe'},
+  {cat:'Drills', id:'5yOxtldvc_A', t:'Foul Line Drill', w:'Coach Del Warren — release and balance at the line'},
+  {cat:'Spares', id:'ocb0tzZR3-k', t:'Shoot Spares Like a Pro', w:'PWBA champion Bryanna Coté\'s spare system'},
+  {cat:'Spares', id:'HL2W4fYbL4I', t:'Pick Up Spares Easily', w:'PWBA pro Shannon O\'Keefe'},
+  {cat:'Spares', id:'WrvzjLKPmuo', t:'Make More 10 Pins', w:'Fix the most-missed spare'},
+];
+let learnCat = 'All';
+function renderLearn(){
+  const cats = ['All', ...new Set(LESSONS.map(l => l.cat))];
+  $('#l-cats').innerHTML = cats.map(c => `<button class="${c === learnCat ? 'on' : ''}" data-c="${c}">${c}</button>`).join('');
+  $$('#l-cats button').forEach(b => b.onclick = () => { learnCat = b.dataset.c; renderLearn(); });
+  const list = LESSONS.filter(l => learnCat === 'All' || l.cat === learnCat);
+  $('#l-list').innerHTML = list.map(l => `
+    <div class="lv">
+      <div class="frame" data-id="${l.id}">
+        <img src="https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" alt="" loading="lazy">
+        <button class="playov" aria-label="Play ${esc(l.t)}"><span>▶</span></button>
+      </div>
+      <div class="info"><div class="t">${esc(l.t)}</div><div class="w">${esc(l.w)}</div>
+        <a class="ext" href="https://www.youtube.com/watch?v=${l.id}" target="_blank" rel="noopener">Won’t play? Open in YouTube ↗</a></div>
+    </div>`).join('');
+  $$('#l-list .frame').forEach(f => f.querySelector('.playov').onclick = () => {
+    $$('#l-list iframe').forEach(x => x.remove());  // only one video plays at a time
+    const ifr = document.createElement('iframe');
+    ifr.src = `https://www.youtube-nocookie.com/embed/${f.dataset.id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`;
+    ifr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    ifr.allowFullscreen = true;
+    f.appendChild(ifr);
+  });
+}
 
 /* ---------- start ---------- */
 (async () => {
