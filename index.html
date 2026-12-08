@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bowling Coach">
+<meta name="theme-color" content="#0e1621">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>Bowling Coach</title>
+<style>
+  :root{
+    --bg:#0e1621; --card:#18222f; --card2:#223044; --text:#f3f5f8; --muted:#9aa7b8;
+    --accent:#ff7a1a; --accent-press:#e0650a; --gold:#ffcc00; --danger:#ff4d4d; --line:#2b3a4f;
+    --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:18px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-user-select:none;user-select:none;overscroll-behavior:none}
+  input{-webkit-user-select:text;user-select:text}
+  button{font:inherit;color:inherit;border:0;cursor:pointer}
+  .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+
+  .view{display:none;padding:calc(var(--safe-t) + 12px) 16px calc(var(--safe-b) + 96px);min-height:100%}
+  .view.active{display:block}
+  .view.sub{padding-bottom:calc(var(--safe-b) + 24px)}
+  h1{font-size:30px;margin:6px 0 16px}
+  h2{font-size:22px;margin:0}
+  h3{font-size:19px;margin:22px 0 10px;color:var(--muted);font-weight:600}
+
+  .btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:12px 18px;
+    border-radius:14px;background:var(--card2);font-weight:600;font-size:19px;width:100%}
+  .btn:active{filter:brightness(.85)}
+  .btn.primary{background:var(--accent);color:#1a0c00}
+  .btn.primary:active{background:var(--accent-press)}
+  .btn.big{min-height:72px;font-size:22px;border-radius:18px}
+  .btn.danger{background:transparent;color:var(--danger);border:2px solid var(--danger)}
+  .btn.small{min-height:44px;font-size:17px;padding:8px 12px;border-radius:12px}
+  .stack{display:grid;gap:12px}
+  .row{display:flex;gap:10px}
+  .row > *{flex:1}
+  .row > .btn{white-space:nowrap;font-size:17px;padding:12px 8px}
+
+  /* top bar for sub views */
+  .bar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .bar h2{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar .btn{width:auto;min-width:88px}
+  .starbtn{font-size:30px;background:var(--card2);color:var(--gold)}
+
+  /* tab bar */
+  #tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0a1019;border-top:1px solid var(--line);
+    padding-bottom:var(--safe-b);z-index:10}
+  #tabbar button{flex:1;background:none;padding:10px 0 12px;color:var(--muted);font-size:14px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px}
+  #tabbar button span{font-size:26px;line-height:1.1}
+  #tabbar button.on{color:var(--accent)}
+  body.hide-tabs #tabbar{display:none}
+
+  /* shot grid */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .tile{position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:var(--card2);padding:0}
+  .tile img{width:100%;height:100%;object-fit:cover;display:block}
+  .tile .ph{display:flex;align-items:center;justify-content:center;height:100%;font-size:34px}
+  .tile .badge{position:absolute;top:4px;right:6px;font-size:24px;color:var(--gold);text-shadow:0 1px 3px #000}
+  .tile.sel{outline:4px solid var(--accent);outline-offset:-4px}
+  .empty-msg{color:var(--muted);text-align:center;padding:28px 12px;background:var(--card);border-radius:16px;margin-top:18px}
+
+  /* video panes */
+  .pane{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .stage{position:relative;background:#000;border-radius:14px;overflow:hidden;height:52vh;height:52dvh}
+  .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  .stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  .stage .nov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:10px;font-size:16px}
+  .stage.has .nov{display:none}
+  .stage .tm{position:absolute;left:8px;bottom:6px;font-size:14px;background:#000a;padding:2px 7px;border-radius:8px;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;height:36px;accent-color:var(--accent)}
+  .mini{display:flex;gap:6px}
+  .mini .btn{min-height:48px;font-size:22px;padding:6px}
+
+  .seg{display:flex;background:var(--card);border-radius:14px;padding:4px;gap:4px}
+  .seg button{flex:1;min-height:48px;border-radius:11px;background:none;font-weight:700;font-size:18px;color:var(--muted)}
+  .seg button.on{background:var(--card2);color:var(--text)}
+  .label{font-size:14px;color:var(--muted);margin:10px 0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  .swatch{width:44px;min-width:44px;flex:0 0 44px;height:44px;border-radius:50%;border:3px solid transparent;padding:0}
+  .swatch.on{border-color:#fff}
+
+  /* compare */
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cmp .stage{height:48vh;height:48dvh}
+  .pick{min-height:48px;font-size:15px;padding:6px 8px;border-radius:12px;background:var(--card2);font-weight:600;width:100%}
+  .pick b{color:var(--gold)}
+
+  /* sessions */
+  .sess{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+  .sess:active{background:var(--card2)}
+  .sess .d{font-weight:700;font-size:19px}
+  .sess .s{color:var(--muted);margin-top:4px;font-size:17px}
+  .sess .g{margin-top:6px;font-size:21px;font-weight:600;letter-spacing:.02em}
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+  .chip{background:var(--card2);border-radius:14px;padding:10px 16px;font-size:26px;font-weight:700;min-width:80px;text-align:center}
+  .chip small{display:block;font-size:13px;color:var(--muted);font-weight:600}
+  .stat{color:var(--muted);font-size:19px;margin-bottom:14px}
+  .stat b{color:var(--text)}
+
+  /* sheets */
+  .sheet{position:fixed;inset:0;background:#000b;display:none;align-items:flex-end;z-index:50}
+  .sheet.open{display:flex}
+  .sheet-body{background:var(--card);width:100%;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;
+    padding:18px 16px calc(var(--safe-b) + 18px)}
+  .sheet-body h2{margin-bottom:14px}
+  .field{display:block;margin-bottom:12px}
+  .field span{display:block;font-size:15px;color:var(--muted);margin-bottom:6px;font-weight:600}
+  .field input, .game input{width:100%;font-size:24px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--text);min-height:56px}
+  .field input:focus,.game input:focus{outline:none;border-color:var(--accent)}
+  .game{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+  .game label{width:86px;color:var(--muted);font-weight:600;font-size:17px}
+  .game input{flex:1}
+  .game .x{width:52px;height:56px;border-radius:12px;background:var(--card2);font-size:22px}
+
+  #toast{position:fixed;left:50%;top:calc(var(--safe-t) + 14px);transform:translateX(-50%);background:#fff;color:#111;
+    padding:12px 18px;border-radius:14px;font-weight:600;z-index:99;display:none;max-width:90vw;text-align:center;box-shadow:0 6px 24px #0008}
+  .hint{color:var(--muted);font-size:15px;text-align:center;margin:8px 0}
+</style>
+</head>
+<body>
+
+<!-- ============ SHOTS (home) ============ -->
+<section class="view active" id="view-shots">
+  <h1>🎳 Bowling Coach</h1>
+  <div class="stack">
+    <button class="btn big primary" id="btn-record">🎥 Record a Shot</button>
+    <button class="btn big" id="btn-pick">🖼️ Pick Video from Photos</button>
+  </div>
+  <input type="file" accept="video/*" capture="environment" class="vh" id="in-record">
+  <input type="file" accept="video/*" class="vh" id="in-pick">
+  <div id="shots-list"></div>
+</section>
+
+<!-- ============ PLAYER ============ -->
+<section class="view sub" id="view-player">
+  <div class="bar">
+    <button class="btn small back">‹ Back</button>
+    <h2 id="p-title">Shot</h2>
+    <button class="btn small starbtn" id="p-star" aria-label="Best shot">☆</button>
+  </div>
+  <div id="p-pane"></div>
+
+  <div class="label">Speed</div>
+  <div class="seg" id="p-speed">
+    <button data-rate="0.25">¼×</button><button data-rate="0.5">½×</button><button data-rate="1" class="on">1×</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn" id="p-back">◀ Frame</button>
+    <button class="btn primary" id="p-play">▶ Play</button>
+    <button class="btn" id="p-fwd">Frame ▶</button>
+  </div>
+
+  <div class="label">Draw on video</div>
+  <div class="seg" id="p-tools">
+    <button data-tool="none" class="on">Off</button><button data-tool="line">／ Line</button><button data-tool="circle">◯ Circle</button>
+  </div>
+  <div class="row" style="margin-top:10px;align-items:center">
+    <div style="display:flex;gap:8px;flex:0 0 auto" id="p-colors"></div>
+    <button class="btn small" id="p-undo">↶ Undo</button>
+    <button class="btn small" id="p-clear">Clear</button>
+  </div>
+
+  <div class="stack" style="margin-top:18px">
+    <button class="btn" id="p-compare">⇆ Compare with Best Shot</button>
+    <label class="field"><span>Date of this shot</span><input type="date" id="p-date"></label>
+    <button class="btn danger" id="p-delete">Delete this shot</button>
+  </div>
+</section>
+
+<!-- ============ COMPARE ============ -->
+<section class="view" id="view-compare">
+  <h1>⇆ Compare</h1>
+  <div class="cmp">
+    <div><button class="pick" id="c-pick-a"></button></div>
+    <div><button class="pick" id="c-pick-b"></button></div>
+    <div id="c-a"></div>
+    <div id="c-b"></div>
+  </div>
+  <p class="hint">Line them up: stop each video at the same moment (like the release), then press Play Both.</p>
+  <div class="seg" id="c-speed">
+    <button data-rate="0.25">¼×</button><button data-rate="0.5" class="on">½×</button><button data-rate="1">1×</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn" id="c-back">◀ Both</button>
+    <button class="btn primary" id="c-play">▶ Play Both</button>
+    <button class="btn" id="c-fwd">Both ▶</button>
+  </div>
+</section>
+
+<!-- ============ SCORES ============ -->
+<section class="view" id="view-scores">
+  <h1>📋 Scores</h1>
+  <button class="btn big primary" id="btn-add-scores">➕ Enter Scores</button>
+  <div id="sessions-list"></div>
+</section>
+
+<!-- ============ SESSION DETAIL ============ -->
+<section class="view sub" id="view-session">
+  <div class="bar">
+    <button class="btn small back">‹ Back</button>
+    <h2 id="sd-title"></h2>
+    <span style="min-width:88px"></span>
+  </div>
+  <div id="sd-body"></div>
+</section>
+
+<!-- ============ TAB BAR ============ -->
+<nav id="tabbar">
+  <button data-tab="shots" class="on"><span>🎥</span>Shots</button>
+  <button data-tab="compare"><span>⇆</span>Compare</button>
+  <button data-tab="scores"><span>📋</span>Scores</button>
+</nav>
+
+<!-- ============ SHEETS ============ -->
+<div class="sheet" id="score-sheet"><div class="sheet-body">
+  <h2>Enter Scores</h2>
+  <label class="field"><span>Date</span><input type="date" id="s-date"></label>
+  <div id="s-games"></div>
+  <button class="btn" id="s-addgame" style="margin-bottom:14px">＋ Add Another Game</button>
+  <div class="row">
+    <button class="btn" id="s-cancel">Cancel</button>
+    <button class="btn primary" id="s-save">Save</button>
+  </div>
+</div></div>
+
+<div class="sheet" id="pick-sheet"><div class="sheet-body">
+  <h2 id="pk-title">Pick a shot</h2>
+  <div id="pk-list"></div>
+  <button class="btn" id="pk-cancel" style="margin-top:14px">Cancel</button>
+</div></div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const FRAME = 1 / 30;
+const COLORS = ['#ffdd00', '#ff3b30', '#34c759', '#33b5ff'];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function fmtDate(s, short){
+  const [y,m,d] = s.split('-').map(Number);
+  return new Date(y,m-1,d).toLocaleDateString(undefined, short ? {month:'short',day:'numeric'} : {weekday:'short',month:'short',day:'numeric',year:'numeric'});
+}
+function fmtTime(t){ if(!isFinite(t)) t=0; const m=Math.floor(t/60), s=(t%60); return m+':'+s.toFixed(2).padStart(5,'0'); }
+let toastTimer;
+function toast(msg, ms=2200){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.style.display='none', ms); }
+
+/* ---------- storage (IndexedDB, stays on the phone) ---------- */
+let db;
+function openDB(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('bowling-coach', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('shots', {keyPath:'id'});     // shot info + thumbnail + drawings
+      d.createObjectStore('videos', {keyPath:'id'});    // the video itself
+      d.createObjectStore('sessions', {keyPath:'date'}); // scores, one entry per date
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn){
+  return new Promise((res, rej) => {
+    const t = db.transaction(store, mode); let out;
+    const r = fn(t.objectStore(store));
+    if (r) r.onsuccess = () => { out = r.result; };
+    t.oncomplete = () => res(out);
+    t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('aborted'));
+  });
+}
+const dbAll = s => tx(s, 'readonly', st => st.getAll());
+const dbGet = (s, k) => tx(s, 'readonly', st => st.get(k));
+const dbPut = (s, v) => tx(s, 'readwrite', st => st.put(v));
+const dbDel = (s, k) => tx(s, 'readwrite', st => st.delete(k));
+
+let shots = [], sessions = [];
+async function reload(){ shots = await dbAll('shots'); sessions = await dbAll('sessions'); shots.sort((a,b)=>b.created-a.created); }
+
+async function getVideoBlob(id){
+  const rec = await dbGet('videos', id);
+  if (!rec) return null;
+  return rec.blob || new Blob([rec.buf], {type: rec.type || 'video/mp4'});
+}
+
+/* ---------- thumbnails ---------- */
+function makeThumb(blob){
+  return new Promise(res => {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline',''); v.preload = 'auto';
+    const url = URL.createObjectURL(blob); let done = false;
+    const fin = r => { if (done) return; done = true; try{v.pause();}catch(e){} v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); res(r); };
+    v.onloadeddata = () => { v.pause(); v.currentTime = Math.min(0.5, (v.duration || 1) / 2); };
+    v.onseeked = () => {
+      try {
+        const w = 240, h = Math.round(w * (v.videoHeight / v.videoWidth)) || 320;
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(v, 0, 0, w, h);
+        fin(c.toDataURL('image/jpeg', 0.7));
+      } catch(e){ fin(''); }
+    };
+    v.onerror = () => fin('');
+    setTimeout(() => fin(''), 8000);
+    v.src = url;
+    const p = v.play(); if (p && p.catch) p.catch(()=>{});
+  });
+}
+
+/* ---------- adding a video ---------- */
+async function importVideo(file){
+  if (!file) return;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+  toast('Saving video…', 10000);
+  const id = uid();
+  try {
+    const thumb = await makeThumb(file);
+    try { await dbPut('videos', {id, blob: file}); }
+    catch(e){ await dbPut('videos', {id, buf: await file.arrayBuffer(), type: file.type}); }
+    const shot = {id, date: todayStr(), created: Date.now(), thumb, best: false, drawings: []};
+    await dbPut('shots', shot);
+    await reload();
+    toast('Saved ✔');
+    openPlayer(id);
+  } catch(e){
+    console.error(e);
+    toast('Could not save that video. The phone may be out of space.', 4000);
+  }
+}
+['#in-record', '#in-pick'].forEach(sel => {
+  $(sel).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; importVideo(f); });
+});
+$('#btn-record').onclick = () => $('#in-record').click();
+$('#btn-pick').onclick = () => $('#in-pick').click();
+
+/* ---------- video pane (video + drawing layer) ---------- */
+class VideoPane {
+  constructor(root, {steps=false} = {}){
+    this.root = root; this.tool = 'none'; this.color = COLORS[0]; this.drawings = []; this.draft = null;
+    this.rate = 1; this.url = null; this.raf = 0;
+    this.onChange = null; this.onState = null;
+    root.classList.add('pane');
+    root.innerHTML =
+      `<div class="stage"><video playsinline webkit-playsinline muted preload="auto"></video><canvas></canvas>
+         <div class="nov">No video</div><div class="tm">0:00.00</div></div>
+       <input type="range" min="0" max="1000" step="1" value="0">` +
+      (steps ? `<div class="mini"><button class="btn" data-a="-1">◀</button><button class="btn" data-a="1">▶</button></div>` : '');
+    this.stage = root.querySelector('.stage');
+    this.video = root.querySelector('video');
+    this.canvas = root.querySelector('canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.seek = root.querySelector('input[type=range]');
+    this.tm = root.querySelector('.tm');
+    this.noVid = root.querySelector('.nov');
+
+    const v = this.video;
+    v.addEventListener('loadedmetadata', () => { this.resize(); if (v.currentTime === 0) v.currentTime = 0.001; });
+    v.addEventListener('seeked', () => this.sync());
+    v.addEventListener('play', () => { v.playbackRate = this.rate; this.loop(); this.onState && this.onState(); });
+    v.addEventListener('pause', () => { cancelAnimationFrame(this.raf); this.sync(); this.onState && this.onState(); });
+    v.addEventListener('ended', () => this.onState && this.onState());
+    this.seek.addEventListener('input', () => {
+      if (!v.duration) return;
+      v.pause(); v.currentTime = (this.seek.value / 1000) * v.duration; this.tm.textContent = fmtTime(v.currentTime);
+    });
+    root.querySelectorAll('.mini button').forEach(b => b.onclick = () => this.step(+b.dataset.a));
+    if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(this.stage);
+    window.addEventListener('resize', () => this.resize());
+
+    const c = this.canvas;
+    c.addEventListener('pointerdown', e => {
+      if (!this.url) return;
+      if (this.tool === 'none') { this.toggle(); return; }
+      c.setPointerCapture(e.pointerId);
+      const p = this.norm(e); this.draft = {t: this.tool, a: p, b: p, c: this.color}; this.render();
+    });
+    c.addEventListener('pointermove', e => { if (!this.draft) return; this.draft.b = this.norm(e); this.render(); });
+    const end = () => {
+      if (!this.draft) return;
+      const r = this.rect(), d = this.draft;
+      if (Math.hypot((d.b[0]-d.a[0])*r.w, (d.b[1]-d.a[1])*r.h) > 8) { this.drawings.push(d); this.onChange && this.onChange(); }
+      this.draft = null; this.render();
+    };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+  }
+  async load(shot){
+    this.video.pause();
+    if (this.url) { URL.revokeObjectURL(this.url); this.url = null; }
+    this.drawings = shot ? (shot.drawings || []).slice() : [];
+    this.stage.classList.toggle('has', !!shot);
+    if (!shot) { this.video.removeAttribute('src'); this.video.load(); this.render(); return; }
+    const blob = await getVideoBlob(shot.id);
+    if (!blob) { this.noVid.textContent = 'Video missing'; this.stage.classList.remove('has'); return; }
+    this.url = URL.createObjectURL(blob);
+    this.video.src = this.url + '#t=0.001';
+    this.video.load();
+    this.seek.value = 0; this.tm.textContent = fmtTime(0);
+    this.render();
+  }
+  unload(){ this.video.pause(); if (this.url) { URL.revokeObjectURL(this.url); this.url = null; } this.video.removeAttribute('src'); this.video.load(); }
+  get playing(){ return !this.video.paused && !this.video.ended; }
+  play(){ if (!this.url) return; if (this.video.ended) this.video.currentTime = 0; this.video.playbackRate = this.rate; const p = this.video.play(); if (p && p.catch) p.catch(()=>{}); }
+  pause(){ this.video.pause(); }
+  toggle(){ this.playing ? this.pause() : this.play(); }
+  setRate(r){ this.rate = r; this.video.defaultPlaybackRate = r; this.video.playbackRate = r; }
+  step(dir){
+    const v = this.video; if (!v.duration) return;
+    v.pause(); v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + dir * FRAME));
+  }
+  loop(){ this.sync(); if (this.playing) this.raf = requestAnimationFrame(() => this.loop()); }
+  sync(){
+    const v = this.video;
+    if (v.duration) this.seek.value = Math.round((v.currentTime / v.duration) * 1000);
+    this.tm.textContent = fmtTime(v.currentTime);
+  }
+  rect(){ // where the picture actually sits inside the black box
+    const sw = this.stage.clientWidth, sh = this.stage.clientHeight;
+    const vw = this.video.videoWidth || 9, vh = this.video.videoHeight || 16;
+    const s = Math.min(sw / vw, sh / vh), w = vw * s, h = vh * s;
+    return {x: (sw - w) / 2, y: (sh - h) / 2, w, h};
+  }
+  norm(e){
+    const b = this.canvas.getBoundingClientRect(), r = this.rect();
+    return [(e.clientX - b.left - r.x) / r.w, (e.clientY - b.top - r.y) / r.h];
+  }
+  resize(){
+    const dpr = window.devicePixelRatio || 1, w = this.stage.clientWidth, h = this.stage.clientHeight;
+    if (!w || !h) return;
+    this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.render();
+  }
+  render(){
+    const ctx = this.ctx, w = this.stage.clientWidth, h = this.stage.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    if (!this.url) return;
+    const r = this.rect();
+    const P = p => [r.x + p[0] * r.w, r.y + p[1] * r.h];
+    const all = this.draft ? this.drawings.concat([this.draft]) : this.drawings;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const d of all) {
+      const a = P(d.a), b = P(d.b);
+      ctx.strokeStyle = d.c; ctx.fillStyle = d.c; ctx.lineWidth = 4;
+      ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 3;
+      ctx.beginPath();
+      if (d.t === 'line') {
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fill(); }
+      } else {
+        ctx.arc(a[0], a[1], Math.hypot(b[0] - a[0], b[1] - a[1]), 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    ctx.shadowBlur = 0;
+  }
+}
+
+function setSeg(seg, attr, val){ seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[attr] === String(val))); }
+
+/* ---------- navigation ---------- */
+let current = 'shots', navStack = [];
+function show(name, push = true){
+  if (push && name !== current) navStack.push(current);
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  document.body.classList.toggle('hide-tabs', name === 'player');
+  const tab = {shots:'shots', compare:'compare', scores:'scores', session:'scores', player: null}[name];
+  if (tab) $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if (current === 'player' && name !== 'player') player.unload();
+  if (current === 'compare' && name !== 'compare') { paneA.pause(); paneB.pause(); }
+  current = name; window.scrollTo(0, 0);
+  if (name === 'shots') renderShots();
+  if (name === 'scores') renderSessions();
+  if (name === 'compare') enterCompare();
+}
+function goBack(){ const prev = navStack.pop() || 'shots'; show(prev, false); if (prev === 'session') renderSession(); }
+$$('.back').forEach(b => b.onclick = goBack);
+$$('#tabbar button').forEach(b => b.onclick = () => { navStack = []; show(b.dataset.tab, false); });
+
+/* ---------- shots list ---------- */
+function tileHTML(s, extra = ''){
+  return `<button class="tile ${extra}" data-id="${s.id}">${s.thumb ? `<img src="${s.thumb}" alt="">` : '<div class="ph">🎳</div>'}${s.best ? '<span class="badge">★</span>' : ''}</button>`;
+}
+function renderShots(){
+  const el = $('#shots-list');
+  if (!shots.length) {
+    el.innerHTML = `<div class="empty-msg">No shots yet.<br><br>Tap <b>Record a Shot</b> and have someone film you from behind, or pick a video you already have.</div>`;
+    return;
+  }
+  const byDate = {};
+  shots.forEach(s => (byDate[s.date] = byDate[s.date] || []).push(s));
+  el.innerHTML = Object.keys(byDate).sort().reverse().map(d =>
+    `<h3>${fmtDate(d)}</h3><div class="grid">${byDate[d].map(s => tileHTML(s)).join('')}</div>`).join('');
+  el.querySelectorAll('.tile').forEach(t => t.onclick = () => openPlayer(t.dataset.id));
+}
+
+/* ---------- player ---------- */
+const player = new VideoPane($('#p-pane'));
+let curShot = null;
+player.onChange = () => { if (curShot) { curShot.drawings = player.drawings.slice(); dbPut('shots', curShot); } };
+player.onState = () => { $('#p-play').textContent = player.playing ? '❚❚ Pause' : '▶ Play'; };
+
+$('#p-colors').innerHTML = COLORS.map((c, i) => `<button class="swatch ${i ? '' : 'on'}" data-c="${c}" style="background:${c}"></button>`).join('');
+$$('#p-colors .swatch').forEach(b => b.onclick = () => {
+  player.color = b.dataset.c; $$('#p-colors .swatch').forEach(x => x.classList.toggle('on', x === b));
+  if (player.tool === 'none') { player.tool = 'line'; setSeg($('#p-tools'), 'tool', 'line'); }
+});
+$$('#p-speed button').forEach(b => b.onclick = () => { player.setRate(+b.dataset.rate); setSeg($('#p-speed'), 'rate', b.dataset.rate); });
+$$('#p-tools button').forEach(b => b.onclick = () => {
+  player.tool = b.dataset.tool; setSeg($('#p-tools'), 'tool', b.dataset.tool);
+  if (b.dataset.tool !== 'none') { player.pause(); toast('Drag your finger on the video to draw'); }
+});
+$('#p-play').onclick = () => player.toggle();
+$('#p-back').onclick = () => player.step(-1);
+$('#p-fwd').onclick = () => player.step(1);
+$('#p-undo').onclick = () => { if (player.drawings.length) { player.drawings.pop(); player.render(); player.onChange(); } };
+$('#p-clear').onclick = () => { if (player.drawings.length && confirm('Erase all drawings on this shot?')) { player.drawings = []; player.render(); player.onChange(); } };
+$('#p-star').onclick = async () => {
+  if (!curShot) return;
+  curShot.best = !curShot.best; await dbPut('shots', curShot); await reload(); updateStar();
+  toast(curShot.best ? '★ Marked as a best shot' : 'No longer a best shot');
+};
+function updateStar(){ $('#p-star').textContent = curShot && curShot.best ? '★' : '☆'; }
+$('#p-date').onchange = async e => { if (curShot && e.target.value) { curShot.date = e.target.value; await dbPut('shots', curShot); await reload(); $('#p-title').textContent = fmtDate(curShot.date, true); } };
+$('#p-delete').onclick = async () => {
+  if (!curShot || !confirm('Delete this shot and its video? This can’t be undone.')) return;
+  player.unload();
+  await dbDel('shots', curShot.id); await dbDel('videos', curShot.id);
+  if (cmpA === curShot.id) cmpA = null; if (cmpB === curShot.id) cmpB = null;
+  curShot = null; await reload(); toast('Shot deleted'); goBack();
+};
+$('#p-compare').onclick = () => {
+  const best = shots.find(s => s.best && s.id !== curShot.id);
+  if (!best) { toast('First mark a shot as your best — tap the ☆ at the top of a great shot.', 3500); return; }
+  cmpA = best.id; cmpB = curShot.id; navStack = []; show('compare', false);
+};
+async function openPlayer(id){
+  curShot = shots.find(s => s.id === id); if (!curShot) return;
+  $('#p-title').textContent = fmtDate(curShot.date, true);
+  $('#p-date').value = curShot.date;
+  updateStar();
+  player.tool = 'none'; setSeg($('#p-tools'), 'tool', 'none');
+  show('player');
+  await player.load(curShot);
+  player.setRate(+($('#p-speed .on') || {dataset:{rate:1}}).dataset.rate);
+  player.onState();
+}
+
+/* ---------- compare ---------- */
+const paneA = new VideoPane($('#c-a'), {steps: true});
+const paneB = new VideoPane($('#c-b'), {steps: true});
+let cmpA = null, cmpB = null, cmpLoaded = [undefined, undefined], cmpRate = 0.5;
+const cmpState = () => { $('#c-play').textContent = (paneA.playing || paneB.playing) ? '❚❚ Pause' : '▶ Play Both'; };
+paneA.onState = paneB.onState = cmpState;
+
+function pickLabel(id, fallback){
+  const s = shots.find(x => x.id === id);
+  return s ? `${s.best ? '<b>★</b> ' : ''}${fmtDate(s.date, true)} ▾` : fallback;
+}
+async function enterCompare(){
+  if (!shots.find(s => s.id === cmpA)) cmpA = (shots.find(s => s.best) || {}).id || null;
+  if (!shots.find(s => s.id === cmpB)) cmpB = (shots.find(s => s.id !== cmpA) || {}).id || null;
+  $('#c-pick-a').innerHTML = pickLabel(cmpA, 'Pick best shot ▾');
+  $('#c-pick-b').innerHTML = pickLabel(cmpB, 'Pick a shot ▾');
+  if (cmpLoaded[0] !== cmpA) { await paneA.load(shots.find(s => s.id === cmpA)); cmpLoaded[0] = cmpA; }
+  if (cmpLoaded[1] !== cmpB) { await paneB.load(shots.find(s => s.id === cmpB)); cmpLoaded[1] = cmpB; }
+  paneA.setRate(cmpRate); paneB.setRate(cmpRate); cmpState();
+  if (!shots.length) toast('Record a few shots first, then compare them here.', 3000);
+  else if (!shots.some(s => s.best)) toast('Tip: mark your best shot with ☆ so it shows up on the left.', 3500);
+}
+$('#c-pick-a').onclick = () => openPicker('Pick the shot for the left side', cmpA, id => { cmpA = id; enterCompare(); });
+$('#c-pick-b').onclick = () => openPicker('Pick the shot for the right side', cmpB, id => { cmpB = id; enterCompare(); });
+$$('#c-speed button').forEach(b => b.onclick = () => { cmpRate = +b.dataset.rate; paneA.setRate(cmpRate); paneB.setRate(cmpRate); setSeg($('#c-speed'), 'rate', b.dataset.rate); });
+$('#c-play').onclick = () => {
+  if (paneA.playing || paneB.playing) { paneA.pause(); paneB.pause(); }
+  else { paneA.play(); paneB.play(); }
+};
+$('#c-back').onclick = () => { paneA.step(-1); paneB.step(-1); };
+$('#c-fwd').onclick = () => { paneA.step(1); paneB.step(1); };
+
+/* ---------- shot picker ---------- */
+let pickCb = null;
+function openPicker(title, selected, cb){
+  if (!shots.length) { toast('No shots yet — record one first.'); return; }
+  pickCb = cb; $('#pk-title').textContent = title;
+  const best = shots.filter(s => s.best), rest = shots.filter(s => !s.best);
+  $('#pk-list').innerHTML =
+    (best.length ? `<h3>★ Best shots</h3><div class="grid">${best.map(s => tileHTML(s, s.id === selected ? 'sel' : '')).join('')}</div>` : '') +
+    (rest.length ? `<h3>All other shots</h3><div class="grid">${rest.map(s => tileHTML(s, s.id === selected ? 'sel' : '')).join('')}</div>` : '');
+  $$('#pk-list .tile').forEach(t => t.onclick = () => { $('#pick-sheet').classList.remove('open'); pickCb && pickCb(t.dataset.id); });
+  $('#pick-sheet').classList.add('open');
+}
+$('#pk-cancel').onclick = () => $('#pick-sheet').classList.remove('open');
+
+/* ---------- scores ---------- */
+function sessionDates(){
+  const set = new Set(sessions.map(s => s.date)); shots.forEach(s => set.add(s.date));
+  return Array.from(set).sort().reverse();
+}
+const sum = a => a.reduce((x, y) => x + y, 0);
+function renderSessions(){
+  const el = $('#sessions-list'), dates = sessionDates();
+  if (!dates.length) { el.innerHTML = `<div class="empty-msg">No sessions yet.<br><br>After bowling, tap <b>Enter Scores</b> and type in each game.</div>`; return; }
+  el.innerHTML = '<h3>Recent sessions</h3>' + dates.map(d => {
+    const s = sessions.find(x => x.date === d), g = s ? s.games : [], n = shots.filter(x => x.date === d).length;
+    const info = [g.length ? `Series ${sum(g)} · Avg ${Math.round(sum(g) / g.length)}` : 'No scores entered', n ? `🎥 ${n}` : ''].filter(Boolean).join('   ');
+    return `<button class="sess" data-d="${d}"><div class="d">${fmtDate(d)}</div>${g.length ? `<div class="g">${g.join('  ·  ')}</div>` : ''}<div class="s">${info}</div></button>`;
+  }).join('');
+  el.querySelectorAll('.sess').forEach(b => b.onclick = () => { curDate = b.dataset.d; show('session'); renderSession(); });
+}
+let curDate = null;
+function renderSession(){
+  if (!curDate) return;
+  const s = sessions.find(x => x.date === curDate), g = s ? s.games : [], sh = shots.filter(x => x.date === curDate);
+  $('#sd-title').textContent = fmtDate(curDate, true);
+  $('#sd-body').innerHTML =
+    (g.length
+      ? `<div class="chips">${g.map((v, i) => `<div class="chip"><small>Game ${i + 1}</small>${v}</div>`).join('')}</div>
+         <div class="stat">Series <b>${sum(g)}</b> · Average <b>${Math.round(sum(g) / g.length)}</b> · High <b>${Math.max(...g)}</b></div>`
+      : `<div class="stat">No scores entered for this day.</div>`) +
+    `<button class="btn primary" id="sd-edit">${g.length ? '✎ Edit Scores' : '➕ Enter Scores'}</button>` +
+    (sh.length ? `<h3>Shots from this day</h3><div class="grid">${sh.map(x => tileHTML(x)).join('')}</div>` : '');
+  $('#sd-edit').onclick = () => openScoreSheet(curDate);
+  $$('#sd-body .tile').forEach(t => t.onclick = () => openPlayer(t.dataset.id));
+}
+
+function gameRow(val, i){
+  return `<div class="game"><label>Game ${i + 1}</label><input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="300" value="${val ?? ''}" placeholder="0–300"><button class="x" aria-label="Remove">✕</button></div>`;
+}
+function fillGames(list){
+  $('#s-games').innerHTML = list.map(gameRow).join('');
+  $$('#s-games .x').forEach((b, i) => b.onclick = () => { const v = readGames(true); v.splice(i, 1); fillGames(v.length ? v : ['']); });
+}
+function readGames(raw){ return $$('#s-games input').map(i => raw ? i.value : i.value.trim()); }
+function openScoreSheet(date){
+  const d = date || todayStr(); $('#s-date').value = d;
+  const s = sessions.find(x => x.date === d);
+  fillGames(s && s.games.length ? s.games : ['', '', '']);
+  $('#score-sheet').classList.add('open');
+}
+$('#s-date').onchange = e => { const s = sessions.find(x => x.date === e.target.value); fillGames(s && s.games.length ? s.games : ['', '', '']); };
+$('#s-addgame').onclick = () => { const v = readGames(true); v.push(''); fillGames(v); const ins = $$('#s-games input'); ins[ins.length - 1].focus(); };
+$('#s-cancel').onclick = () => $('#score-sheet').classList.remove('open');
+$('#s-save').onclick = async () => {
+  const date = $('#s-date').value; if (!date) { toast('Pick a date'); return; }
+  const vals = readGames().filter(v => v !== '');
+  const games = vals.map(Number);
+  if (games.some(n => !Number.isInteger(n) || n < 0 || n > 300)) { toast('Scores must be whole numbers from 0 to 300', 3000); return; }
+  if (games.length) await dbPut('sessions', {date, games}); else await dbDel('sessions', date);
+  await reload();
+  $('#score-sheet').classList.remove('open');
+  toast(games.length ? 'Scores saved ✔' : 'Scores removed');
+  if (current === 'session') { curDate = date; renderSession(); } else renderSessions();
+};
+$('#btn-add-scores').onclick = () => openScoreSheet();
+
+/* ---------- start ---------- */
+(async () => {
+  try { db = await openDB(); await reload(); }
+  catch(e){ toast('This browser can’t save data. Open the app from Safari.', 6000); return; }
+  renderShots();
+})();
+</script>
+</body>
+</html>
