@@ -139,6 +139,23 @@
   .lv .t{font-weight:700;font-size:19px}
   .lv .w{color:var(--muted);font-size:16px;margin-top:4px}
   .lv .ext{display:inline-block;margin-top:8px;color:var(--accent);font-size:15px;font-weight:600;text-decoration:none}
+
+  /* balls */
+  .ball{background:var(--card);border-radius:18px;padding:16px;margin-bottom:16px}
+  .ball .hd{display:flex;align-items:center;gap:14px}
+  .ball .dot{width:54px;height:54px;border-radius:50%;flex:0 0 54px;box-shadow:inset -6px -8px 12px #0006}
+  .ball .nm{font-size:22px;font-weight:800}
+  .ball .br{color:var(--muted);font-size:16px}
+  .ball .use{margin:12px 0;padding:10px 12px;background:var(--card2);border-radius:12px;font-size:17px}
+  .specs{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:16px;margin-bottom:6px}
+  .specs div span{display:block;color:var(--muted);font-size:13px;font-weight:600}
+  .mt{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .mt .lbl{display:flex;justify-content:space-between;font-weight:700;font-size:17px}
+  .mt .sub{color:var(--muted);font-size:14px;margin:2px 0 8px}
+  .meter{height:12px;background:var(--bg);border-radius:6px;overflow:hidden;margin:6px 0 10px}
+  .meter i{display:block;height:100%;background:#34c759;border-radius:6px}
+  .meter i.warn{background:var(--gold)} .meter i.due{background:var(--danger)}
+  .due-txt{color:var(--danger)} .warn-txt{color:var(--gold)}
 </style>
 </head>
 <body>
@@ -228,6 +245,13 @@
   <div id="sd-body"></div>
 </section>
 
+<!-- ============ BALLS ============ -->
+<section class="view" id="view-balls">
+  <h1>🎳 My Balls</h1>
+  <div id="b-list"></div>
+  <p class="hint">Games are counted from the scores you enter. Wipe the ball with a towel after every shot and use ball cleaner after every session.</p>
+</section>
+
 <!-- ============ LEARN ============ -->
 <section class="view" id="view-learn">
   <h1>📺 Learn</h1>
@@ -240,6 +264,7 @@
   <button data-tab="shots" class="on"><span>🎥</span>Shots</button>
   <button data-tab="compare"><span>⇆</span>Compare</button>
   <button data-tab="scores"><span>📋</span>Scores</button>
+  <button data-tab="balls"><span>🎳</span>Balls</button>
   <button data-tab="learn"><span>📺</span>Learn</button>
 </nav>
 
@@ -247,6 +272,7 @@
 <div class="sheet" id="score-sheet"><div class="sheet-body">
   <h2>Enter Scores</h2>
   <label class="field"><span>Date</span><input type="date" id="s-date"></label>
+  <div class="field"><span>Ball used</span><div class="seg" id="s-ball"></div></div>
   <div id="s-games"></div>
   <button class="btn" id="s-addgame" style="margin-bottom:14px">＋ Add Another Game</button>
   <div class="row">
@@ -286,12 +312,14 @@ function toast(msg, ms=2200){ const t=$('#toast'); t.textContent=msg; t.style.di
 let db;
 function openDB(){
   return new Promise((res, rej) => {
-    const r = indexedDB.open('bowling-coach', 1);
+    const r = indexedDB.open('bowling-coach', 2);
     r.onupgradeneeded = () => {
       const d = r.result;
-      d.createObjectStore('shots', {keyPath:'id'});     // shot info + thumbnail + drawings
-      d.createObjectStore('videos', {keyPath:'id'});    // the video itself
-      d.createObjectStore('sessions', {keyPath:'date'}); // scores, one entry per date
+      const mk = (n, k) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, {keyPath:k}); };
+      mk('shots', 'id');      // shot info + thumbnail + drawings
+      mk('videos', 'id');     // the video itself
+      mk('sessions', 'date'); // scores, one entry per date
+      mk('meta', 'id');       // ball maintenance etc.
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -312,7 +340,8 @@ const dbPut = (s, v) => tx(s, 'readwrite', st => st.put(v));
 const dbDel = (s, k) => tx(s, 'readwrite', st => st.delete(k));
 
 let shots = [], sessions = [];
-async function reload(){ shots = await dbAll('shots'); sessions = await dbAll('sessions'); shots.sort((a,b)=>b.created-a.created); }
+let ballState = {};
+async function reload(){ shots = await dbAll('shots'); sessions = await dbAll('sessions'); ballState = ((await dbGet('meta', 'balls')) || {}).data || {}; shots.sort((a,b)=>b.created-a.created); }
 
 async function getVideoBlob(id){
   const rec = await dbGet('videos', id);
@@ -498,7 +527,7 @@ function show(name, push = true){
   if (push && name !== current) navStack.push(current);
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   document.body.classList.toggle('hide-tabs', name === 'player');
-  const tab = {shots:'shots', compare:'compare', scores:'scores', session:'scores', learn:'learn', player: null}[name];
+  const tab = {shots:'shots', compare:'compare', scores:'scores', session:'scores', learn:'learn', balls:'balls', player: null}[name];
   if (tab) $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if (current === 'player' && name !== 'player') player.unload();
   if (current === 'compare' && name !== 'compare') { paneA.pause(); paneB.pause(); }
@@ -508,6 +537,7 @@ function show(name, push = true){
   if (name === 'scores') renderSessions();
   if (name === 'compare') enterCompare();
   if (name === 'learn') renderLearn();
+  if (name === 'balls') renderBalls();
 }
 function goBack(){ const prev = navStack.pop() || 'shots'; show(prev, false); if (prev === 'session') renderSession(); }
 $$('.back').forEach(b => b.onclick = goBack);
@@ -639,7 +669,7 @@ function renderSessions(){
   if (!dates.length) { el.innerHTML = `<div class="empty-msg">No sessions yet.<br><br>After bowling, tap <b>Enter Scores</b> and type in each game.</div>`; return; }
   el.innerHTML = '<h3>Recent sessions</h3>' + dates.map(d => {
     const s = sessions.find(x => x.date === d), g = s ? s.games : [], n = shots.filter(x => x.date === d).length;
-    const info = [g.length ? `Series ${sum(g)} · Avg ${Math.round(sum(g) / g.length)}` : 'No scores entered', n ? `🎥 ${n}` : ''].filter(Boolean).join('   ');
+    const info = [g.length ? `Series ${sum(g)} · Avg ${Math.round(sum(g) / g.length)}` : 'No scores entered', s && s.ball ? `🎳 ${ballName(s.ball)}` : '', n ? `🎥 ${n}` : ''].filter(Boolean).join('   ');
     return `<button class="sess" data-d="${d}"><div class="d">${fmtDate(d)}</div>${g.length ? `<div class="g">${g.join('  ·  ')}</div>` : ''}<div class="s">${info}</div></button>`;
   }).join('');
   el.querySelectorAll('.sess').forEach(b => b.onclick = () => { curDate = b.dataset.d; show('session'); renderSession(); });
@@ -652,7 +682,7 @@ function renderSession(){
   $('#sd-body').innerHTML =
     (g.length
       ? `<div class="chips">${g.map((v, i) => `<div class="chip"><small>Game ${i + 1}</small>${v}</div>`).join('')}</div>
-         <div class="stat">Series <b>${sum(g)}</b> · Average <b>${Math.round(sum(g) / g.length)}</b> · High <b>${Math.max(...g)}</b></div>`
+         <div class="stat">Series <b>${sum(g)}</b> · Average <b>${Math.round(sum(g) / g.length)}</b> · High <b>${Math.max(...g)}</b>${s.ball ? `<br>🎳 ${ballName(s.ball)}` : ''}</div>`
       : `<div class="stat">No scores entered for this day.</div>`) +
     `<button class="btn primary" id="sd-edit">${g.length ? '✎ Edit Scores' : '➕ Enter Scores'}</button>` +
     (sh.length ? `<h3>Shots from this day</h3><div class="grid">${sh.map(x => tileHTML(x)).join('')}</div>` : '');
@@ -672,9 +702,10 @@ function openScoreSheet(date){
   const d = date || todayStr(); $('#s-date').value = d;
   const s = sessions.find(x => x.date === d);
   fillGames(s && s.games.length ? s.games : ['', '', '']);
+  fillBallSeg(s && s.ball ? s.ball : lastBall());
   $('#score-sheet').classList.add('open');
 }
-$('#s-date').onchange = e => { const s = sessions.find(x => x.date === e.target.value); fillGames(s && s.games.length ? s.games : ['', '', '']); };
+$('#s-date').onchange = e => { const s = sessions.find(x => x.date === e.target.value); fillGames(s && s.games.length ? s.games : ['', '', '']); if (s && s.ball) fillBallSeg(s.ball); };
 $('#s-addgame').onclick = () => { const v = readGames(true); v.push(''); fillGames(v); const ins = $$('#s-games input'); ins[ins.length - 1].focus(); };
 $('#s-cancel').onclick = () => $('#score-sheet').classList.remove('open');
 $('#s-save').onclick = async () => {
@@ -682,7 +713,8 @@ $('#s-save').onclick = async () => {
   const vals = readGames().filter(v => v !== '');
   const games = vals.map(Number);
   if (games.some(n => !Number.isInteger(n) || n < 0 || n > 300)) { toast('Scores must be whole numbers from 0 to 300', 3000); return; }
-  if (games.length) await dbPut('sessions', {date, games}); else await dbDel('sessions', date);
+  const ball = (($('#s-ball .on') || {}).dataset || {}).ball || null;
+  if (games.length) await dbPut('sessions', {date, games, ball}); else await dbDel('sessions', date);
   await reload();
   $('#score-sheet').classList.remove('open');
   toast(games.length ? 'Scores saved ✔' : 'Scores removed');
@@ -729,6 +761,68 @@ function renderLearn(){
     f.appendChild(ifr);
   });
 }
+
+/* ---------- balls ---------- */
+const BALLS = [
+  {id:'infinity', name:'Infinity', brand:'Brunswick', color:'radial-gradient(circle at 35% 30%,#b9a7ff,#5b3fd1 45%,#1d2a6b 75%,#b0203a)',
+   use:'All-purpose, medium oil. Good when the lanes start to dry out or the Futura hooks too early.',
+   specs:[['Cover','A.X.H. Hybrid reactive'],['Core','Asymmetric'],['RG / Diff','2.521 / 0.051'],['Hook','Medium-high'],['Best on','Medium oil'],['Released','2023']]},
+  {id:'futura', name:'Futura', brand:'Ebonite', color:'radial-gradient(circle at 35% 30%,#c6c6d6,#6b2fa3 40%,#14101e 75%)',
+   use:'Heavier-oil ball. Rolls earlier (low RG) — start with it on fresh or oily lanes.',
+   specs:[['Cover','GSV-1 Hybrid reactive'],['Core','Symmetric (Futura HD)'],['RG / Diff','2.48 / 0.053'],['Hook','High'],['Best on','Medium-heavy oil'],['Released','2019']]},
+];
+const TASKS = [
+  {id:'deep', name:'Deep clean', every:20, sub:'Ball cleaner + a good scrub, at home or the pro shop'},
+  {id:'shop', name:'Pro shop: resurface + oil extraction', every:60, sub:'Restores the hook as the cover soaks up oil'},
+];
+const ballName = id => id === 'both' ? 'Both balls' : ((BALLS.find(b => b.id === id) || {}).name || '');
+function totalGames(ballId){
+  const st = ballState[ballId] || {};
+  return (st.extra || 0) + sessions.filter(s => s.ball === ballId || s.ball === 'both').reduce((n, s) => n + s.games.length, 0);
+}
+async function saveBalls(){ await dbPut('meta', {id:'balls', data: ballState}); }
+function renderBalls(){
+  $('#b-list').innerHTML = BALLS.map(b => {
+    const st = ballState[b.id] || {}, total = totalGames(b.id);
+    const tasks = TASKS.map(t => {
+      const done = (st[t.id] || {}), since = Math.max(0, total - (done.base || 0)), pct = Math.min(100, since / t.every * 100);
+      const left = t.every - since, cls = left <= 0 ? 'due' : left <= t.every * 0.2 ? 'warn' : '';
+      const msg = left <= 0 ? `<span class="due-txt">Due now</span>` : `${left} games to go`;
+      return `<div class="mt"><div class="lbl"><span>${t.name}</span><span class="${cls ? cls + '-txt' : ''}">${since}/${t.every}</span></div>
+        <div class="sub">${t.sub}${done.date ? ` · last done ${fmtDate(done.date, true)}` : ''}</div>
+        <div class="meter"><i class="${cls}" style="width:${pct}%"></i></div>
+        <div class="row" style="align-items:center"><div style="color:var(--muted);font-size:16px">${msg}</div>
+        <button class="btn small" data-done="${b.id}:${t.id}" style="flex:0 0 auto;width:auto">✓ Done today</button></div></div>`;
+    }).join('');
+    return `<div class="ball"><div class="hd"><div class="dot" style="background:${b.color}"></div>
+        <div><div class="nm">${b.name}</div><div class="br">${b.brand} · ${total} games logged</div></div></div>
+      <div class="use">${b.use}</div>
+      <div class="specs">${b.specs.map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('')}</div>
+      ${tasks}
+      <button class="btn small" data-extra="${b.id}" style="margin-top:12px">Set games already on this ball</button></div>`;
+  }).join('');
+  $$('#b-list [data-done]').forEach(btn => btn.onclick = async () => {
+    const [bid, tid] = btn.dataset.done.split(':'), t = TASKS.find(x => x.id === tid);
+    if (!confirm(`Mark "${t.name}" done today for the ${ballName(bid)}?`)) return;
+    ballState[bid] = ballState[bid] || {};
+    ballState[bid][tid] = {base: totalGames(bid), date: todayStr()};
+    if (tid === 'shop') ballState[bid].deep = {base: totalGames(bid), date: todayStr()}; // pro shop includes a clean
+    await saveBalls(); renderBalls(); toast('Nice — counter reset ✔');
+  });
+  $$('#b-list [data-extra]').forEach(btn => btn.onclick = async () => {
+    const bid = btn.dataset.extra, st = ballState[bid] = ballState[bid] || {};
+    const v = prompt(`About how many games had the ${ballName(bid)} bowled before using this app?`, st.extra || 0);
+    if (v === null) return; const n = parseInt(v, 10);
+    if (!(n >= 0)) { toast('Enter a number'); return; }
+    st.extra = n; await saveBalls(); renderBalls();
+  });
+}
+function fillBallSeg(sel){
+  const opts = [...BALLS.map(b => [b.id, b.name]), ['both', 'Both']];
+  $('#s-ball').innerHTML = opts.map(([id, n]) => `<button data-ball="${id}" class="${id === sel ? 'on' : ''}">${n}</button>`).join('');
+  $$('#s-ball button').forEach(b => b.onclick = () => setSeg($('#s-ball'), 'ball', b.dataset.ball));
+}
+const lastBall = () => { const s = sessions.slice().sort((a, b) => b.date.localeCompare(a.date)).find(x => x.ball); return s ? s.ball : BALLS[0].id; };
 
 /* ---------- start ---------- */
 (async () => {
